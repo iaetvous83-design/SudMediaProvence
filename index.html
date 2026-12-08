@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photo vers Post</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; background: #f4f1ec; color: #222; }
+  main { max-width: 480px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 20px; }
+  .btn { display: block; width: 100%; padding: 16px; margin: 12px 0; border: 0; border-radius: 12px;
+         background: #c8641e; color: #fff; font-size: 17px; text-align: center; cursor: pointer; box-sizing: border-box; }
+  .btn.secondary { background: #555; }
+  .btn:disabled { opacity: .5; }
+  input[type=file] { display: none; }
+  img#preview { width: 100%; border-radius: 12px; display: none; }
+  textarea, input[type=text], input[type=password], select { width: 100%; box-sizing: border-box; padding: 10px;
+         border-radius: 8px; border: 1px solid #ccc; font-size: 15px; font-family: inherit; background: #fff; }
+  textarea { min-height: 120px; }
+  label { font-size: 13px; color: #666; display: block; margin-top: 10px; }
+  label.btn { color: #fff; font-size: 17px; margin-top: 12px; }
+  .card { background: #fff; border-radius: 12px; padding: 12px; margin: 12px 0; box-shadow: 0 1px 4px rgba(0,0,0,.1); }
+  .card img { width: 100%; border-radius: 8px; }
+  .hidden { display: none; }
+  .badge { display: inline-block; font-size: 12px; background: #e5f4e4; color: #2a6a2a; padding: 3px 8px; border-radius: 10px; }
+  #status { text-align: center; color: #666; min-height: 22px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>📸 Photo vers Post</h1>
+  <div id="client" style="color:#666;font-size:14px"></div>
+
+  <div id="row-password" class="hidden">
+    <label>Mot de passe</label>
+    <input type="password" id="password">
+  </div>
+
+  <label>Modèle de langage</label>
+  <select id="model"></select>
+
+  <label class="btn" for="cam">Prendre une photo</label>
+  <input id="cam" type="file" accept="image/*" capture="environment">
+  <img id="preview" alt="Aperçu">
+
+  <div id="step-note" class="hidden">
+    <label>Précision facultative (ex : nouveauté du jour)</label>
+    <input type="text" id="note" placeholder="Une info à ajouter ?">
+    <button class="btn" id="generate">Valider la photo et générer le post</button>
+  </div>
+
+  <div id="status"></div>
+
+  <div id="step-edit" class="hidden">
+    <span id="badge-context" class="badge hidden">🔎 Adapté au contexte actuel du secteur</span>
+    <label>Titre site web</label>
+    <input type="text" id="titre">
+    <label>Légende Instagram</label>
+    <textarea id="instagram"></textarea>
+    <label>Texte site web</label>
+    <textarea id="site"></textarea>
+    <button class="btn" id="publish">Valider et publier</button>
+  </div>
+
+  <div id="step-result" class="hidden">
+    <p id="publish-info"></p>
+    <h2>Aperçu Instagram</h2>
+    <div class="card"><img id="ig-img"><p id="ig-text"></p></div>
+    <h2>Aperçu site web</h2>
+    <div class="card"><h3 id="web-title"></h3><img id="web-img"><p id="web-text"></p></div>
+    <button class="btn secondary" onclick="location.reload()">Nouveau post</button>
+  </div>
+</main>
+
+<script>
+let imageBase64 = "";
+let imageDataUrl = "";
+let OPTIONS = {};
+const $ = (id) => document.getElementById(id);
+
+// Chargement des options et des modèles disponibles
+fetch("/api/generate").then((r) => r.json()).then((cfg) => {
+  OPTIONS = cfg.options || {};
+  $("client").textContent = cfg.client || "";
+  $("model").innerHTML = (cfg.models || [])
+    .map((m) => `<option value="${m.id}" ${m.id === cfg.defaultModel ? "selected" : ""}>${m.label}</option>`).join("");
+  if (OPTIONS.motDePasseApp) $("row-password").classList.remove("hidden");
+}).catch(() => {
+  $("status").textContent = "Impossible de charger la configuration.";
+});
+
+function compress(file, maxSize = 1280) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const ratio = Math.min(1, maxSize / Math.max(img.width, img.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = img.width * ratio;
+      canvas.height = img.height * ratio;
+      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL("image/jpeg", 0.8));
+    };
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+$("cam").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  imageDataUrl = await compress(file);
+  imageBase64 = imageDataUrl.split(",")[1];
+  $("preview").src = imageDataUrl;
+  $("preview").style.display = "block";
+  $("step-note").classList.remove("hidden");
+});
+
+$("generate").addEventListener("click", async () => {
+  $("generate").disabled = true;
+  $("status").textContent = OPTIONS.rechercheContextuelle
+    ? "Recherche du contexte puis génération du post…"
+    : "Génération du post en cours…";
+  try {
+    const res = await fetch("/api/generate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        image: imageBase64,
+        mediaType: "image/jpeg",
+        note: $("note").value,
+        model: $("model").value,
+        password: $("password").value,
+      }),
+    });
+    const post = await res.json();
+    if (post.error) throw new Error(post.error);
+    $("titre").value = post.titre || "";
+    $("instagram").value = post.instagram || "";
+    $("site").value = post.site || "";
+    if (post.contexteUtilise) $("badge-context").classList.remove("hidden");
+    $("step-note").classList.add("hidden");
+    $("step-edit").classList.remove("hidden");
+    $("status").textContent = "";
+  } catch (err) {
+    $("status").textContent = "Erreur : " + err.message;
+    $("generate").disabled = false;
+  }
+});
+
+$("publish").addEventListener("click", async () => {
+  $("publish").disabled = true;
+  $("status").textContent = "Publication en cours…";
+  let info = "";
+  try {
+    const res = await fetch("/api/publish", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        image: imageBase64,
+        titre: $("titre").value,
+        instagram: $("instagram").value,
+        site: $("site").value,
+        password: $("password").value,
+      }),
+    });
+    const out = await res.json();
+    if (out.error) throw new Error(out.error);
+    if (!out.publicationReelle) {
+      info = "Mode démo : rien n'a été publié, voici l'aperçu.";
+    } else {
+      const lignes = [];
+      for (const [canal, r] of Object.entries(out.results || {})) {
+        lignes.push(canal + " : " + (r.ok ? "publié ✅" : "échec ❌ (" + r.error + ")"));
+      }
+      info = lignes.join(" | ");
+    }
+  } catch (err) {
+    info = "Erreur : " + err.message;
+  }
+  $("publish-info").textContent = info;
+  $("ig-img").src = imageDataUrl;
+  $("ig-text").textContent = $("instagram").value;
+  $("web-img").src = imageDataUrl;
+  $("web-title").textContent = $("titre").value;
+  $("web-text").textContent = $("site").value;
+  $("step-edit").classList.add("hidden");
+  $("step-result").classList.remove("hidden");
+  $("status").textContent = "";
+});
+</script>
+</body>
+</html>
