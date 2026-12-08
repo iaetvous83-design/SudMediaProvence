@@ -14,7 +14,7 @@ export const CONFIG = {
   reglages: {
     moteurRecherche: "claude",     // "claude" (recherche intégrée) ou "tavily" (marche avec tous les modèles)
     canalAlerte: "email",          // "email" ou "telegram"
-    modelParDefaut: "mistral",      // claude, openai, mistral, qwen
+    modelParDefaut: "gemini",      // claude, openai, mistral, qwen
     langue: "français",
   },
 
