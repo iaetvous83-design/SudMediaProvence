@@ -1,7 +1,7 @@
 export const CONFIG = {
   // ===== OPTIONS (true = activé, false = désactivé) =====
   options: {
-    rechercheContextuelle: true,   // recherche web sur le secteur avant de rédiger
+    rechercheContextuelle: false,   // recherche web sur le secteur avant de rédiger
     veilleQuotidienne: true,       // vérifie chaque jour modèles et posts publiés
     alertes: true,                 // t'envoie les erreurs
     publicationInstagram: false,   // vraie publication Instagram (sinon aperçu seul)
@@ -14,7 +14,7 @@ export const CONFIG = {
   reglages: {
     moteurRecherche: "claude",     // "claude" (recherche intégrée) ou "tavily" (marche avec tous les modèles)
     canalAlerte: "email",          // "email" ou "telegram"
-    modelParDefaut: "claude",      // claude, openai, mistral, qwen
+    modelParDefaut: "mistral",      // claude, openai, mistral, qwen
     langue: "français",
   },
 
